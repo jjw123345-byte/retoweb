@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Retopology Studio - Main</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #f8fafc; }
+        /* dynamic viewport height (mobile Safari / zoom) with vh fallback */
+        body[class] { min-height: 100vh; min-height: 100dvh; }
+        .bg-grid {
+            background-image: linear-gradient(rgba(148,163,184,.07) 1px, transparent 1px),
+                              linear-gradient(90deg, rgba(148,163,184,.07) 1px, transparent 1px);
+            background-size: 44px 44px;
+            mask-image: radial-gradient(ellipse 90% 70% at 50% 30%, black 30%, transparent 75%);
+            -webkit-mask-image: radial-gradient(ellipse 90% 70% at 50% 30%, black 30%, transparent 75%);
+        }
+        @keyframes drift {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(40px, -30px) scale(1.1); }
+        }
+        @keyframes drift2 {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(-50px, 30px) scale(1.15); }
+        }
+        .orb-1 { animation: drift 12s ease-in-out infinite; }
+        .orb-2 { animation: drift2 15s ease-in-out infinite; }
+        @keyframes rise {
+            from { opacity: 0; transform: translateY(24px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .rise { animation: rise .7s ease-out backwards; }
+        .rise-1 { animation-delay: .05s; }
+        .rise-2 { animation-delay: .15s; }
+        .rise-3 { animation-delay: .25s; }
+        .rise-4 { animation-delay: .35s; }
+        .rise-5 { animation-delay: .45s; }
+        .card-hover { transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease; }
+        .card-hover:hover {
+            transform: translateY(-4px);
+            border-color: rgba(59,130,246,.5);
+            box-shadow: 0 12px 40px -12px rgba(59,130,246,.35);
+        }
+        .cta-glow { transition: transform .2s ease, box-shadow .2s ease, filter .2s ease; }
+        .cta-glow:hover {
+            transform: translateY(-2px) scale(1.01);
+            filter: brightness(1.1);
+            box-shadow: 0 20px 60px -12px rgba(79,70,229,.7);
+        }
+    </style>
+</head>
+<body class="min-h-screen w-screen relative overflow-x-hidden">
+
+    <!-- Background layers -->
+    <div class="absolute inset-0 bg-grid pointer-events-none"></div>
+    <div class="orb-1 absolute -top-32 -left-32 w-[480px] h-[480px] rounded-full bg-blue-600/20 blur-[120px] pointer-events-none"></div>
+    <div class="orb-2 absolute top-1/3 -right-40 w-[520px] h-[520px] rounded-full bg-indigo-600/20 blur-[130px] pointer-events-none"></div>
+    <div class="absolute bottom-0 left-1/3 w-[420px] h-[300px] rounded-full bg-cyan-500/10 blur-[110px] pointer-events-none"></div>
+
+    <!-- Nav -->
+    <header class="relative z-10 max-w-6xl mx-auto flex items-center justify-between px-6 py-5">
+        <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-900/50">
+                <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+            </div>
+            <span class="font-bold text-white tracking-wide">Retopology Studio</span>
+        </div>
+        <a href="./reto.html" class="text-xs font-semibold text-slate-300 hover:text-white border border-slate-700 hover:border-blue-500 bg-slate-900/60 hover:bg-slate-800 rounded-lg px-4 py-2 transition-all">
+            스튜디오 열기
+        </a>
+    </header>
+
+    <main class="relative z-10 max-w-6xl mx-auto px-6 pb-20">
+        <!-- Hero -->
+        <section class="flex flex-col items-center text-center pt-14 pb-12 gap-6">
+            <div class="rise rise-1 flex items-center gap-2 text-[11px] font-semibold tracking-widest uppercase text-blue-300 bg-blue-950/60 border border-blue-800/50 rounded-full px-4 py-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse"></span>
+                Browser-based 3D Retopology
+            </div>
+            <h1 class="rise rise-2 font-extrabold tracking-tight text-white text-4xl md:text-6xl" style="line-height: 1.4;">
+                High-poly를<br>
+                <span class="bg-gradient-to-r from-blue-400 via-indigo-400 to-cyan-300 bg-clip-text text-transparent">깨끗한 쿼드 메쉬</span>로
+            </h1>
+            <p class="rise rise-3 text-sm md:text-base text-slate-400 leading-relaxed max-w-xl">
+                무거운 스캔·스컬핑 모델을 가볍고 균일한 사각 폴리곤으로 변환합니다.
+                OBJ 업로드부터 해상도 조절, 미리보기, 내보내기까지 브라우저에서 바로 실행하세요.
+            </p>
+            <div class="rise rise-4 flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+                <a href="./reto.html"
+                   class="cta-glow w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold rounded-xl shadow-lg shadow-indigo-900/40 flex items-center justify-center text-base">
+                    Retopology Studio
+                </a>
+                <a href="#how"
+                   class="w-full sm:w-auto px-8 py-4 border border-slate-700 hover:border-slate-500 bg-slate-900/60 text-slate-300 hover:text-white font-semibold rounded-xl transition-all text-center text-base">
+                    사용 방법 보기
+                </a>
+            </div>
+            <div class="rise rise-5 flex flex-wrap justify-center items-center gap-x-6 gap-y-2 text-xs font-mono text-slate-500">
+                <span><span class="text-blue-400 font-bold">Quad</span> 출력</span>
+                <span class="w-1 h-1 rounded-full bg-slate-700"></span>
+                <span><span class="text-blue-400 font-bold">99.4%</span> 핏 정확도</span>
+                <span class="w-1 h-1 rounded-full bg-slate-700"></span>
+                <span>설치 불필요</span>
+            </div>
+        </section>
+
+        <!-- Features -->
+        <section class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-6">
+            <div class="card-hover bg-slate-900/70 backdrop-blur border border-slate-800 rounded-2xl p-6">
+                <div class="w-10 h-10 rounded-xl bg-blue-600/15 border border-blue-800/40 flex items-center justify-center mb-4">
+                    <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+                </div>
+                <h3 class="font-bold text-white mb-1.5">쿼드 보장</h3>
+                <p class="text-xs text-slate-400 leading-relaxed">결과 메쉬는 항상 네모(쿼드) 폴리곤으로 구성됩니다. 대각선 삼각 분할 없이 깔끔한 와이어프레임을 제공합니다.</p>
+            </div>
+            <div class="card-hover bg-slate-900/70 backdrop-blur border border-slate-800 rounded-2xl p-6">
+                <div class="w-10 h-10 rounded-xl bg-indigo-600/15 border border-indigo-800/40 flex items-center justify-center mb-4">
+                    <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                </div>
+                <h3 class="font-bold text-white mb-1.5">면 흐름 추적</h3>
+                <p class="text-xs text-slate-400 leading-relaxed">모델 주축 분석과 표면 구속 릴랙세이션으로 기둥·박스 같은 형태에서도 면을 따라 자연스럽게 이어지는 격자를 만듭니다.</p>
+            </div>
+            <div class="card-hover bg-slate-900/70 backdrop-blur border border-slate-800 rounded-2xl p-6">
+                <div class="w-10 h-10 rounded-xl bg-cyan-600/15 border border-cyan-800/40 flex items-center justify-center mb-4">
+                    <svg class="w-5 h-5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                </div>
+                <h3 class="font-bold text-white mb-1.5">OBJ 내보내기</h3>
+                <p class="text-xs text-slate-400 leading-relaxed">리토폴로지 결과를 쿼드 또는 삼각형 OBJ 파일로 저장해 DCC 툴에서 바로 이어서 작업할 수 있습니다.</p>
+            </div>
+            <div class="card-hover bg-slate-900/70 backdrop-blur border border-slate-800 rounded-2xl p-6">
+                <div class="w-10 h-10 rounded-xl bg-emerald-600/15 border border-emerald-800/40 flex items-center justify-center mb-4">
+                    <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </div>
+                <h3 class="font-bold text-white mb-1.5">구멍·얇은 형태 대응</h3>
+                <p class="text-xs text-slate-400 leading-relaxed">구멍이 뚫린 모델이나 얇은 판 형태를 자동 감지해 양면 평면 투영 모드로 전환, 형태를 보존합니다.</p>
+            </div>
+            <div class="card-hover bg-slate-900/70 backdrop-blur border border-slate-800 rounded-2xl p-6">
+                <div class="w-10 h-10 rounded-xl bg-amber-600/15 border border-amber-800/40 flex items-center justify-center mb-4">
+                    <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+                </div>
+                <h3 class="font-bold text-white mb-1.5">해상도 조절</h3>
+                <p class="text-xs text-slate-400 leading-relaxed">200부터 4000 쿼드까지 슬라이더로 목표 해상도를 지정하고, 실루엣 분석으로 개수에 맞게 자동 조정합니다.</p>
+            </div>
+            <div class="card-hover bg-slate-900/70 backdrop-blur border border-slate-800 rounded-2xl p-6">
+                <div class="w-10 h-10 rounded-xl bg-fuchsia-600/15 border border-fuchsia-800/40 flex items-center justify-center mb-4">
+                    <svg class="w-5 h-5 text-fuchsia-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                </div>
+                <h3 class="font-bold text-white mb-1.5">실시간 미리보기</h3>
+                <p class="text-xs text-slate-400 leading-relaxed">오버레이 그리드와 로우폴리 전용 모드를 전환하며 orbit 컨트롤로 결과를 바로 확인할 수 있습니다.</p>
+            </div>
+        </section>
+
+        <!-- How it works -->
+        <section id="how" class="mt-14">
+            <h2 class="font-bold text-white text-xl mb-1 text-center">사용 방법</h2>
+            <p class="text-xs text-slate-500 text-center mb-6">네 단계면 충분합니다</p>
+            <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="relative bg-slate-900/70 border border-slate-800 rounded-2xl p-6">
+                    <span class="font-mono text-4xl font-extrabold text-slate-800 absolute top-4 right-5 select-none">01</span>
+                    <p class="text-blue-400 text-xs font-bold mb-2">UPLOAD</p>
+                    <h3 class="font-bold text-white text-sm mb-1.5">OBJ 불러오기</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">High-poly .OBJ 파일을 선택하면 자동으로 중앙 정렬·정규화됩니다.</p>
+                </div>
+                <div class="relative bg-slate-900/70 border border-slate-800 rounded-2xl p-6">
+                    <span class="font-mono text-4xl font-extrabold text-slate-800 absolute top-4 right-5 select-none">02</span>
+                    <p class="text-blue-400 text-xs font-bold mb-2">RESOLUTION</p>
+                    <h3 class="font-bold text-white text-sm mb-1.5">해상도 설정</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">슬라이더로 목표 쿼드 수를 지정합니다. 형태에 따라 자동 보정됩니다.</p>
+                </div>
+                <div class="relative bg-slate-900/70 border border-slate-800 rounded-2xl p-6">
+                    <span class="font-mono text-4xl font-extrabold text-slate-800 absolute top-4 right-5 select-none">03</span>
+                    <p class="text-blue-400 text-xs font-bold mb-2">GENERATE</p>
+                    <h3 class="font-bold text-white text-sm mb-1.5">리토폴로지 실행</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">버튼 하나로 박스·얇은판 모드가 자동 선택되어 격자가 생성됩니다.</p>
+                </div>
+                <div class="relative bg-slate-900/70 border border-slate-800 rounded-2xl p-6">
+                    <span class="font-mono text-4xl font-extrabold text-slate-800 absolute top-4 right-5 select-none">04</span>
+                    <p class="text-blue-400 text-xs font-bold mb-2">EXPORT</p>
+                    <h3 class="font-bold text-white text-sm mb-1.5">내보내기</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">쿼드 또는 삼각형 OBJ로 저장해 외부 툴에서 활용합니다.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Bottom CTA -->
+        <section class="mt-14 relative overflow-hidden rounded-3xl border border-indigo-800/40 bg-gradient-to-br from-blue-950/80 via-slate-900 to-indigo-950/60 p-10 text-center">
+            <div class="absolute -top-20 left-1/2 -translate-x-1/2 w-[420px] h-[220px] bg-indigo-600/25 blur-[90px] pointer-events-none"></div>
+            <h2 class="relative font-extrabold text-white text-2xl md:text-3xl mb-3">지금 바로 시작하세요</h2>
+            <p class="relative text-sm text-slate-400 mb-7">별도 설치 없이 브라우저에서 실행됩니다</p>
+            <a href="./reto.html"
+               class="cta-glow relative inline-flex items-center px-10 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold rounded-xl shadow-lg shadow-indigo-900/40 text-base">
+                Retopology Studio
+            </a>
+        </section>
+
+        <footer class="mt-12 text-center text-[11px] text-slate-600">
+            Retopology Studio · Browser-based quad retopology tool
+        </footer>
+    </main>
+</body>
+</html>

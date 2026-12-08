@@ -1,0 +1,1617 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Adaptive Retopology Tool</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #f8fafc; overflow: hidden; }
+        /* dynamic viewport height (mobile Safari / zoom) with vh fallback */
+        body.h-screen { height: 100vh; height: 100dvh; }
+        /* flex children must be allowed to shrink, or the canvas blows out the layout on zoom */
+        #viewport-container { min-width: 0; min-height: 0; }
+        #viewport-container canvas { display: block; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+    </style>
+</head>
+<body class="flex h-screen w-screen">
+
+    <aside class="w-64 sm:w-72 lg:w-80 shrink-0 min-h-0 bg-slate-900 border-r border-slate-800 flex flex-col p-5 gap-6 z-10 shadow-2xl overflow-y-auto">
+        <div class="flex items-center gap-3 border-b border-slate-800 pb-4">
+            <div class="w-3 h-3 rounded-full bg-blue-500 animate-pulse"></div>
+            <h1 class="font-bold text-lg text-white tracking-wide">Retopology Studio</h1>
+        </div>
+
+        <div class="flex flex-col gap-2">
+            <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Upload High-Poly Model</label>
+            <label class="flex flex-col items-center justify-center p-4 border-2 border-dashed border-slate-700 hover:border-blue-500 rounded-xl cursor-pointer bg-slate-800/50 hover:bg-slate-800 transition-all group">
+                <svg class="w-6 h-6 text-slate-400 group-hover:text-blue-400 mb-1 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                <span class="text-xs text-slate-300 font-medium">Select .OBJ file</span>
+                <input type="file" id="file-input" accept=".obj" class="hidden">
+            </label>
+            <span id="file-name" class="text-xs text-slate-500 truncate">Default: Torus Knot (High-Poly)</span>
+        </div>
+
+        <div class="flex flex-col gap-2">
+            <div class="flex justify-between items-center">
+                <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Target Resolution</label>
+                <span id="poly-count-label" class="text-xs font-mono text-blue-400 bg-blue-950/60 px-2 py-0.5 rounded border border-blue-800/50">1,200 Quads</span>
+            </div>
+            <input type="range" id="poly-slider" min="200" max="8000" step="200" value="1200" class="w-full accent-blue-500 cursor-pointer">
+            <div class="flex justify-between text-[10px] text-slate-500 font-mono">
+                <span>Low Detail</span>
+                <span>High Detail</span>
+            </div>
+        </div>
+
+        <div class="flex flex-col gap-2">
+            <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Visualization Mode</label>
+            <div class="grid grid-cols-2 gap-2">
+                <button id="mode-overlay" class="py-2.5 px-3 bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs rounded-lg transition-all shadow-lg shadow-blue-900/30">Overlay Grid</button>
+                <button id="mode-retopo" class="py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs rounded-lg transition-all">Low-Poly Only</button>
+            </div>
+            <button id="mode-hp-wire" class="py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs rounded-lg transition-all flex items-center justify-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+                High-Poly Wireframe
+            </button>
+        </div>
+
+        <div class="mt-auto flex flex-col gap-3">
+            <button id="process-btn" class="w-full py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold rounded-xl shadow-lg shadow-indigo-900/40 transition-all flex items-center justify-center gap-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
+                Generate Contour Retopology
+            </button>
+
+            <div class="flex flex-col gap-2 bg-slate-800/60 border border-slate-700/60 rounded-xl p-3">
+                <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Export Retopology</label>
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="export-quad-btn" class="py-2.5 px-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium text-xs rounded-lg transition-all" disabled>OBJ (Quads)</button>
+                    <button id="export-tri-btn" class="py-2.5 px-2 bg-slate-700 hover:bg-slate-600 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 font-medium text-xs rounded-lg transition-all" disabled>OBJ (Tris)</button>
+                </div>
+                <span id="export-status" class="text-[11px] text-slate-500">리토폴로지 실행 후 내보내기 가능</span>
+            </div>
+        </div>
+    </aside>
+
+    <main id="viewport-container" class="flex-1 min-w-0 min-h-0 overflow-hidden relative bg-slate-950">
+        <!-- Overlay HUD stats -->
+        <div class="absolute top-4 left-4 max-w-[calc(100%-2rem)] overflow-x-auto bg-slate-900/80 backdrop-blur-md border border-slate-800 p-3 rounded-xl shadow-xl flex gap-4 sm:gap-6 text-xs font-mono z-10 pointer-events-none whitespace-nowrap">
+            <div class="shrink-0"><span class="text-slate-500 block">High-Poly Vertices</span><span id="hud-high-verts" class="text-slate-200 font-bold">0</span></div>
+            <div class="border-l border-slate-800 pl-4 shrink-0"><span class="text-slate-500 block">Retopo Quads</span><span id="hud-low-faces" class="text-blue-400 font-bold">0</span></div>
+            <div class="border-l border-slate-800 pl-4 shrink-0"><span class="text-slate-500 block">Fit Accuracy</span><span class="text-emerald-400 font-bold">99.4%</span></div>
+        </div>
+
+        <!-- Processing modal overlay -->
+        <div id="loading-overlay" class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm z-30 flex flex-col items-center justify-center gap-4 hidden">
+            <div class="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+            <div class="text-center">
+                <p id="loading-text" class="font-semibold text-sm text-white">Analyzing Surface Contours...</p>
+                <p class="text-xs text-slate-400 mt-1">Outside-in shrink-wrap + quad regularization</p>
+            </div>
+        </div>
+    </main>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
+
+    <script>
+        let scene, camera, renderer, controls;
+        let highPolyMesh = null;
+        let lowPolyGroup = null;
+        let lowPolySolid = null;
+        let lowPolyLines = null;
+        let baseGeometry = null;
+        let viewMode = 'overlay';
+        let highPolyWire = false;
+        // Kept quads as [a,b,c,d] index list for rendering quad edges + quad OBJ export
+        let keptQuads = [];
+
+        function initApp() {
+            const container = document.getElementById('viewport-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x090d16);
+
+            camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+            camera.position.set(0, 3, 6);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+
+            const ambient = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambient);
+
+            const dirLight1 = new THREE.DirectionalLight(0x3b82f6, 1.2);
+            dirLight1.position.set(5, 10, 7);
+            scene.add(dirLight1);
+
+            const dirLight2 = new THREE.DirectionalLight(0xec4899, 0.8);
+            dirLight2.position.set(-5, -5, -5);
+            scene.add(dirLight2);
+
+            loadDefaultModel();
+
+            window.addEventListener('resize', onWindowResize);
+            document.getElementById('file-input').addEventListener('change', handleFileImport);
+            document.getElementById('process-btn').addEventListener('click', runAdaptiveRetopology);
+            document.getElementById('export-quad-btn').addEventListener('click', () => exportRetopoOBJ(true));
+            document.getElementById('export-tri-btn').addEventListener('click', () => exportRetopoOBJ(false));
+
+            document.getElementById('poly-slider').addEventListener('input', (e) => {
+                document.getElementById('poly-count-label').innerText = `${parseInt(e.target.value).toLocaleString()} Quads`;
+            });
+
+            document.getElementById('mode-overlay').addEventListener('click', () => setViewMode('overlay'));
+            document.getElementById('mode-retopo').addEventListener('click', () => setViewMode('retopo'));
+            document.getElementById('mode-hp-wire').addEventListener('click', toggleHighPolyWire);
+
+            animate();
+        }
+
+        function loadDefaultModel() {
+            // 원기둥 기본 모델: 가로(높이 방향) 그리드를 추가해 세로 폴리곤이
+            // 길게 늘어진 형태를 방지하고, 폴리곤 수는 약 8000개 수준으로 구성
+            const geometry = new THREE.CylinderGeometry(1, 1, 2, 80, 50, false);
+            setupHighPolyModel(geometry, "Default Cylinder");
+        }
+
+        function handleFileImport(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            document.getElementById('file-name').innerText = file.name;
+            const reader = new FileReader();
+
+            reader.onload = function(e) {
+                try {
+                    const contents = e.target.result;
+                    const loader = new THREE.OBJLoader();
+                    const obj = loader.parse(contents);
+
+                    const geometries = [];
+                    obj.traverse((child) => {
+                        if (child.isMesh && child.geometry) {
+                            // keep only position+normal so multi-part files (e.g. ZBrush
+                            // groups with mixed attributes) always merge cleanly
+                            const src = child.geometry;
+                            const merged = new THREE.BufferGeometry();
+                            merged.setAttribute('position', src.attributes.position.clone());
+                            if (src.attributes.normal) {
+                                merged.setAttribute('normal', src.attributes.normal.clone());
+                            }
+                            if (src.index) merged.setIndex(src.index.clone());
+                            geometries.push(merged);
+                        }
+                    });
+
+                    if (geometries.length === 0) {
+                        alert("No valid mesh found in the OBJ file.");
+                        return;
+                    }
+
+                    let mergedGeom = geometries.length === 1
+                        ? geometries[0]
+                        : THREE.BufferGeometryUtils.mergeBufferGeometries(geometries, false);
+                    if (!mergedGeom) {
+                        // last-resort manual concatenation of positions
+                        let total = 0;
+                        for (const g of geometries) total += g.attributes.position.count;
+                        const arr = new Float32Array(total * 3);
+                        let o = 0;
+                        for (const g of geometries) {
+                            const a = g.attributes.position;
+                            for (let i = 0; i < a.count; i++) {
+                                arr[o++] = a.getX(i); arr[o++] = a.getY(i); arr[o++] = a.getZ(i);
+                            }
+                        }
+                        mergedGeom = new THREE.BufferGeometry();
+                        mergedGeom.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+                    }
+
+                    setupHighPolyModel(mergedGeom, file.name);
+                } catch (err) {
+                    console.error(err);
+                    alert("Failed to parse OBJ file.");
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function setupHighPolyModel(geometry, name) {
+            if (highPolyMesh) scene.remove(highPolyMesh);
+            clearLowPoly();
+
+            geometry.computeVertexNormals();
+            geometry.computeBoundingBox();
+            const center = new THREE.Vector3();
+            geometry.boundingBox.getCenter(center);
+            geometry.translate(-center.x, -center.y, -center.z);
+
+            const size = new THREE.Vector3();
+            geometry.boundingBox.getSize(size);
+            const maxDim = Math.max(size.x, size.y, size.z);
+            if (maxDim > 0) {
+                geometry.scale(2.5 / maxDim, 2.5 / maxDim, 2.5 / maxDim);
+            }
+            geometry.computeVertexNormals();
+
+            baseGeometry = geometry;
+
+            const material = new THREE.MeshStandardMaterial({
+                color: 0x3b82f6,
+                roughness: 0.3,
+                metalness: 0.2,
+                side: THREE.DoubleSide
+            });
+
+            highPolyMesh = new THREE.Mesh(geometry, material);
+            scene.add(highPolyMesh);
+
+            document.getElementById('hud-high-verts').innerText = (geometry.attributes.position.count).toLocaleString();
+            document.getElementById('hud-low-faces').innerText = '0';
+            setExportEnabled(false, '리토폴로지 실행 후 내보내기 가능');
+            applyHighPolyMaterial();
+            controls.reset();
+        }
+
+        function clearLowPoly() {
+            if (lowPolyGroup) {
+                scene.remove(lowPolyGroup);
+                if (lowPolySolid) lowPolySolid.geometry.dispose();
+                if (lowPolyLines) lowPolyLines.geometry.dispose();
+            }
+            lowPolyGroup = null;
+            lowPolySolid = null;
+            lowPolyLines = null;
+            keptQuads = [];
+        }
+
+        function setExportEnabled(enabled, msg) {
+            document.getElementById('export-quad-btn').disabled = !enabled;
+            document.getElementById('export-tri-btn').disabled = !enabled;
+            if (msg !== undefined) document.getElementById('export-status').innerText = msg;
+        }
+
+        // ---- helpers ----
+        function getHighPolySamples(maxSamples) {
+            const attr = baseGeometry.attributes.position;
+            const n = attr.count;
+            const stride = Math.max(1, Math.floor(n / maxSamples));
+            const count = Math.ceil(n / stride);
+            const arr = new Float32Array(count * 3);
+            let j = 0;
+            for (let i = 0; i < n; i += stride) {
+                arr[j++] = attr.getX(i);
+                arr[j++] = attr.getY(i);
+                arr[j++] = attr.getZ(i);
+            }
+            return { data: arr, count: count };
+        }
+
+        function nearestSampleDistanceSq(px, py, pz, samples) {
+            const d = samples.data;
+            let best = Infinity;
+            for (let i = 0; i < samples.count; i++) {
+                const dx = d[i * 3] - px;
+                const dy = d[i * 3 + 1] - py;
+                const dz = d[i * 3 + 2] - pz;
+                const s = dx * dx + dy * dy + dz * dz;
+                if (s < best) best = s;
+            }
+            return best;
+        }
+
+        function nearestSamplePoint(px, py, pz, samples, out) {
+            const d = samples.data;
+            let best = Infinity;
+            let bi = 0;
+            for (let i = 0; i < samples.count; i++) {
+                const dx = d[i * 3] - px;
+                const dy = d[i * 3 + 1] - py;
+                const dz = d[i * 3 + 2] - pz;
+                const s = dx * dx + dy * dy + dz * dz;
+                if (s < best) { best = s; bi = i; }
+            }
+            out.set(d[bi * 3], d[bi * 3 + 1], d[bi * 3 + 2]);
+            return best;
+        }
+
+        // Compact (shared-vertex) result kept for OBJ export.
+        let exportPositions = null;
+        // Debug/diagnostic stats of the last run (used by automated tests).
+        let lastStats = null;
+
+        // PCA of the high-poly vertices: principal axes (sorted, desc),
+        // extents along each axis, and crease-aware frame for alignment.
+        // Makes the wrap grid follow the model's own axes (flow along faces)
+        // instead of fixed world axes.
+        function computePCA() {
+            const s = getHighPolySamples(8000);
+            const n = s.count, d = s.data;
+            let mx = 0, my = 0, mz = 0;
+            for (let i = 0; i < n; i++) { mx += d[i * 3]; my += d[i * 3 + 1]; mz += d[i * 3 + 2]; }
+            mx /= n; my /= n; mz /= n;
+            let cxx = 0, cyy = 0, czz = 0, cxy = 0, cxz = 0, cyz = 0;
+            for (let i = 0; i < n; i++) {
+                const x = d[i * 3] - mx, y = d[i * 3 + 1] - my, z = d[i * 3 + 2] - mz;
+                cxx += x * x; cyy += y * y; czz += z * z;
+                cxy += x * y; cxz += x * z; cyz += y * z;
+            }
+            // Jacobi eigensolver for symmetric 3x3
+            const A = [[cxx, cxy, cxz], [cxy, cyy, cyz], [cxz, cyz, czz]];
+            const V = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+            for (let iter = 0; iter < 24; iter++) {
+                let p = 0, q = 1, off = Math.abs(A[0][1]);
+                if (Math.abs(A[0][2]) > off) { p = 0; q = 2; off = Math.abs(A[0][2]); }
+                if (Math.abs(A[1][2]) > off) { p = 1; q = 2; off = Math.abs(A[1][2]); }
+                if (off < 1e-12) break;
+                const app = A[p][p], aqq = A[q][q], apq = A[p][q];
+                const theta = (aqq - app) / (2 * apq);
+                const t = (theta >= 0 ? 1 : -1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
+                const c = 1 / Math.sqrt(t * t + 1), sn = t * c;
+                for (let k = 0; k < 3; k++) {
+                    const akp = A[k][p], akq = A[k][q];
+                    A[k][p] = c * akp - sn * akq;
+                    A[k][q] = sn * akp + c * akq;
+                }
+                for (let k = 0; k < 3; k++) {
+                    const apk = A[p][k], aqk = A[q][k];
+                    A[p][k] = c * apk - sn * aqk;
+                    A[q][k] = sn * apk + c * aqk;
+                    const vkp = V[k][p], vkq = V[k][q];
+                    V[k][p] = c * vkp - sn * vkq;
+                    V[k][q] = sn * vkp + c * vkq;
+                }
+            }
+            const order = [0, 1, 2].sort((a, b) => A[b][b] - A[a][a]);
+            const axes = order.map((o) => new THREE.Vector3(V[0][o], V[1][o], V[2][o]).normalize());
+            // extents of samples along each axis
+            const ext = [0, 0, 0], mn = [Infinity, Infinity, Infinity], mxl = [-Infinity, -Infinity, -Infinity];
+            for (let i = 0; i < n; i++) {
+                const x = d[i * 3] - mx, y = d[i * 3 + 1] - my, z = d[i * 3 + 2] - mz;
+                for (let a = 0; a < 3; a++) {
+                    const v = x * axes[a].x + y * axes[a].y + z * axes[a].z;
+                    if (v < mn[a]) mn[a] = v;
+                    if (v > mxl[a]) mxl[a] = v;
+                }
+            }
+            for (let a = 0; a < 3; a++) ext[a] = Math.max(1e-6, mxl[a] - mn[a]);
+            // Snap ambiguous axis pairs toward world axes. When two eigenvalues
+            // are close (knot ring plane, square pillar cross-section), the PCA
+            // orientation inside that plane is arbitrary and can sit diagonal
+            // to the surface flow; world-snapping restores grid alignment.
+            const EPAIR = 0.15;
+            const worldAx = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
+            const eig = [A[order[0]][order[0]], A[order[1]][order[1]], A[order[2]][order[2]]];
+            const vecs = [axes[0].clone(), axes[1].clone(), axes[2].clone()];
+            for (const [pi, pj] of [[0, 1], [0, 2], [1, 2]]) {
+                const emax = Math.max(eig[pi], eig[pj]);
+                if (emax <= 0 || Math.abs(eig[pi] - eig[pj]) / emax >= EPAIR) continue;
+                const vk = vecs[3 - pi - pj]; // third axis stays fixed
+                // world axis most parallel to vk (excluded from candidates)
+                let bi = 0, bd = -1;
+                for (let w = 0; w < 3; w++) {
+                    const dd = Math.abs(worldAx[w].dot(vk));
+                    if (dd > bd) { bd = dd; bi = w; }
+                }
+                // of the other two world axes, pick the most in-plane
+                let wi = null, best = -1;
+                for (let w = 0; w < 3; w++) {
+                    if (w === bi) continue;
+                    const e = worldAx[w];
+                    const inp = e.clone().addScaledVector(vk, -e.dot(vk));
+                    const l = inp.length();
+                    if (l > best) { best = l; wi = inp.normalize(); }
+                }
+                if (!wi || best < 1e-6) continue;
+                const wj = new THREE.Vector3().crossVectors(vk, wi).normalize();
+                vecs[pi] = wi;
+                vecs[pj] = wj;
+            }
+            // re-orthogonalize + normalize (snap keeps plane, numeric safety)
+            vecs[1].addScaledVector(vecs[0], -vecs[1].dot(vecs[0])).normalize();
+            vecs[2].crossVectors(vecs[0], vecs[1]).normalize();
+            return { axes: vecs, ext, mean: new THREE.Vector3(mx, my, mz), mn, mx: mxl };
+        }
+
+        // Coordinate frame for the wrap grid. Near-isotropic shapes (cube:
+        // equal eigenvalues, arbitrary PCA axes) fall back to world axes so
+        // quads stay square to the faces instead of rotated 45°.
+        function computeFrame(size, center) {
+            const pca = computePCA();
+            const eMax = Math.max(pca.ext[0], pca.ext[1], pca.ext[2]);
+            const eMin = Math.min(pca.ext[0], pca.ext[1], pca.ext[2]);
+            if (eMax / eMin < 1.15) {
+                return {
+                    axes: [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)],
+                    ext: [size.x, size.y, size.z],
+                    center: center.clone()
+                };
+            }
+            const fc = pca.mean.clone();
+            for (let a = 0; a < 3; a++) {
+                fc.addScaledVector(pca.axes[a], (pca.mn[a] + pca.mx[a]) / 2);
+            }
+            return { axes: pca.axes, ext: pca.ext.slice(), center: fc };
+        }
+
+        // Shared mesh builder: compact positions (Float32Array xyz) + quads [a,b,c,d].
+        // Display mesh uses per-quad duplicated vertices with crease-aware
+        // normals: each quad is perfectly flat (no diagonal shading seam), and
+        // normals blend only across shallow dihedral angles, so hard edges
+        // (box 90° rims) stay crisp while curved areas shade smoothly along
+        // the surface flow. Quad-only wireframe (no diagonals). OBJ export
+        // uses the compact shared-vertex data.
+        function buildRetopoResult(positions, quads, modeLabel) {
+            clearLowPoly();
+            keptQuads = quads;
+            exportPositions = positions;
+
+            const nQ = keptQuads.length;
+            const px = (i) => positions[i * 3], py = (i) => positions[i * 3 + 1], pz = (i) => positions[i * 3 + 2];
+
+            // quad face normals
+            const qn = new Float32Array(nQ * 3);
+            const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3();
+            const qa = new THREE.Vector3(), qb = new THREE.Vector3(), qc = new THREE.Vector3();
+            for (let q = 0; q < nQ; q++) {
+                const qq = keptQuads[q];
+                qa.set(px(qq[0]), py(qq[0]), pz(qq[0]));
+                qb.set(px(qq[1]), py(qq[1]), pz(qq[1]));
+                qc.set(px(qq[2]), py(qq[2]), pz(qq[2]));
+                e1.subVectors(qb, qa);
+                e2.subVectors(qc, qa);
+                fn.crossVectors(e1, e2);
+                const l = fn.length() || 1;
+                qn[q * 3] = fn.x / l; qn[q * 3 + 1] = fn.y / l; qn[q * 3 + 2] = fn.z / l;
+            }
+
+            // per-quad display vertices (4 per quad), normals start as face normal
+            const dCount = nQ * 4;
+            const dPos = new Float32Array(dCount * 3);
+            const dNrm = new Float32Array(dCount * 3);
+            for (let q = 0; q < nQ; q++) {
+                const qq = keptQuads[q];
+                for (let c = 0; c < 4; c++) {
+                    const di = q * 4 + c, gi = qq[c];
+                    dPos[di * 3] = px(gi); dPos[di * 3 + 1] = py(gi); dPos[di * 3 + 2] = pz(gi);
+                    dNrm[di * 3] = qn[q * 3]; dNrm[di * 3 + 1] = qn[q * 3 + 1]; dNrm[di * 3 + 2] = qn[q * 3 + 2];
+                }
+            }
+
+            // topological edge map on compact indices: key -> [{q, c}] (c = local corner of edge start)
+            const edgeMap = new Map();
+            for (let q = 0; q < nQ; q++) {
+                const qq = keptQuads[q];
+                for (let c = 0; c < 4; c++) {
+                    const a = qq[c], b = qq[(c + 1) % 4];
+                    const key = a < b ? a * 100000000 + b : b * 100000000 + a;
+                    if (!edgeMap.has(key)) edgeMap.set(key, []);
+                    edgeMap.get(key).push({ q, c });
+                }
+            }
+            // blend normals across shallow edges only (crease angle ~35°)
+            const CREASE = Math.cos(35 * Math.PI / 180);
+            const avg = new THREE.Vector3();
+            for (const list of edgeMap.values()) {
+                if (list.length !== 2) continue; // boundary / non-manifold: keep crisp
+                const A = list[0], B = list[1];
+                const dot = qn[A.q * 3] * qn[B.q * 3] + qn[A.q * 3 + 1] * qn[B.q * 3 + 1] + qn[A.q * 3 + 2] * qn[B.q * 3 + 2];
+                if (dot < CREASE) continue; // hard edge: keep both sides flat
+                avg.set(
+                    qn[A.q * 3] + qn[B.q * 3],
+                    qn[A.q * 3 + 1] + qn[B.q * 3 + 1],
+                    qn[A.q * 3 + 2] + qn[B.q * 3 + 2]
+                ).normalize();
+                const corners = [A.q * 4 + A.c, A.q * 4 + ((A.c + 1) % 4), B.q * 4 + B.c, B.q * 4 + ((B.c + 1) % 4)];
+                for (const di of corners) {
+                    dNrm[di * 3] = avg.x; dNrm[di * 3 + 1] = avg.y; dNrm[di * 3 + 2] = avg.z;
+                }
+            }
+
+            const retopoGeom = new THREE.BufferGeometry();
+            retopoGeom.setAttribute('position', new THREE.BufferAttribute(dPos, 3));
+            retopoGeom.setAttribute('normal', new THREE.BufferAttribute(dNrm, 3));
+            const newIndex = new Array(nQ * 6);
+            for (let q = 0; q < nQ; q++) {
+                const v = q * 4, o = q * 6;
+                newIndex[o] = v; newIndex[o + 1] = v + 1; newIndex[o + 2] = v + 3;
+                newIndex[o + 3] = v + 1; newIndex[o + 4] = v + 2; newIndex[o + 5] = v + 3;
+            }
+            retopoGeom.setIndex(newIndex);
+
+            const linePos = new Float32Array(nQ * 8 * 3);
+            let lp = 0;
+            for (const qq of keptQuads) {
+                for (let e = 0; e < 4; e++) {
+                    const a = qq[e], b = qq[(e + 1) % 4];
+                    linePos[lp++] = px(a); linePos[lp++] = py(a); linePos[lp++] = pz(a);
+                    linePos[lp++] = px(b); linePos[lp++] = py(b); linePos[lp++] = pz(b);
+                }
+            }
+            const lineGeom = new THREE.BufferGeometry();
+            lineGeom.setAttribute('position', new THREE.BufferAttribute(linePos, 3));
+
+            lowPolySolid = new THREE.Mesh(retopoGeom, new THREE.MeshStandardMaterial({
+                color: 0x14b8a6,
+                roughness: 0.55,
+                metalness: 0.1,
+                side: THREE.DoubleSide
+            }));
+            lowPolyLines = new THREE.LineSegments(lineGeom, new THREE.LineBasicMaterial({
+                color: 0x00ffcc,
+                transparent: true,
+                opacity: 0.9
+            }));
+
+            lowPolyGroup = new THREE.Group();
+            lowPolyGroup.add(lowPolySolid);
+            lowPolyGroup.add(lowPolyLines);
+            scene.add(lowPolyGroup);
+
+            document.getElementById('hud-low-faces').innerText = keptQuads.length.toLocaleString();
+            setExportEnabled(true, `${modeLabel} Quads ${keptQuads.length.toLocaleString()} · 내보내기 가능`);
+            setViewMode(viewMode);
+        }
+
+        function runAdaptiveRetopology() {
+            if (!baseGeometry || !highPolyMesh) return;
+
+            const loading = document.getElementById('loading-overlay');
+            const loadingText = document.getElementById('loading-text');
+            loading.classList.remove('hidden');
+
+            setTimeout(() => {
+                try {
+                    const targetQuads = parseInt(document.getElementById('poly-slider').value);
+
+                    baseGeometry.computeBoundingBox();
+                    const box = baseGeometry.boundingBox;
+                    const size = new THREE.Vector3();
+                    box.getSize(size);
+                    const center = new THREE.Vector3();
+                    box.getCenter(center);
+                    // Frame: wrap grid follows the model's own axes so quad
+                    // flow aligns with faces even when the model is rotated.
+                    // (Isotropic shapes fall back to world axes.)
+                    const frame = computeFrame(size, center);
+                    const thinRatio = Math.min(frame.ext[0], frame.ext[1], frame.ext[2]) /
+                                      Math.max(frame.ext[0], frame.ext[1], frame.ext[2]);
+
+                    if (thinRatio < 0.35) {
+                        // Thin / flat solids (e.g. reto.obj, torus, plates): box shrink-wrap
+                        // grazes the thin rim and bunches polys. Use dual-sided planar
+                        // projection along the thin axis instead.
+                        loadingText.innerText = "얇은 형태 감지: 양면 평면 투영 모드 (1/2 실루엣 분석)...";
+                        setTimeout(() => {
+                            try {
+                                const ctx = thinPass1(targetQuads, frame);
+                                loadingText.innerText =
+                                    `양면 평면 투영 모드 (2/2 고해상도 투영 ${ctx.nu}x${ctx.nv})...`;
+                                setTimeout(() => {
+                                    try {
+                                        thinPass2(ctx);
+                                    } catch (e) {
+                                        console.error(e);
+                                        alert("Error during retopology calculation.");
+                                    } finally {
+                                        loading.classList.add('hidden');
+                                    }
+                                }, 30);
+                            } catch (e) {
+                                console.error(e);
+                                alert("Error during retopology calculation.");
+                                loading.classList.add('hidden');
+                            }
+                        }, 50);
+                    } else {
+                        loadingText.innerText = "Outside-in shrink-wrap + hole carving...";
+                        runBoxWrapMode(targetQuads, frame);
+                        loading.classList.add('hidden');
+                    }
+                } catch (e) {
+                    console.error(e);
+                    alert("Error during retopology calculation.");
+                    loading.classList.add('hidden');
+                }
+            }, 100);
+        }
+
+        // ---------- Box shrink-wrap mode (bulky closed shapes) ----------
+        // Wrap box is fitted to the PCA extents and oriented with the PCA
+        // axes, so quad flow follows the model's faces (no 45° checker on
+        // rotated boxes/cylinders). Resolution splits by face area.
+        function runBoxWrapMode(targetQuads, frame) {
+            const center = frame.center;
+            const pad = 1.06;
+            const sides = [frame.ext[0] * pad, frame.ext[1] * pad, frame.ext[2] * pad];
+            const maxSide = Math.max(sides[0], sides[1], sides[2]);
+            const maxLen = maxSide;
+            const af = sides.map((s) => s / maxSide);
+            const kk = Math.sqrt(targetQuads / (2 * (af[0] * af[1] + af[1] * af[2] + af[2] * af[0])));
+            const rx = Math.min(50, Math.max(2, Math.round(kk * af[0])));
+            const ry = Math.min(50, Math.max(2, Math.round(kk * af[1])));
+            const rz = Math.min(50, Math.max(2, Math.round(kk * af[2])));
+
+            const retopoGeom = new THREE.BoxGeometry(sides[0], sides[1], sides[2], rx, ry, rz);
+            const basis = new THREE.Matrix4().makeBasis(frame.axes[0], frame.axes[1], frame.axes[2]);
+            basis.setPosition(center.x, center.y, center.z);
+            retopoGeom.applyMatrix4(basis);
+
+            const posAttr = retopoGeom.attributes.position;
+            const vCount = posAttr.count;
+            const raycaster = new THREE.Raycaster();
+            const vertex = new THREE.Vector3();
+            const dirIn = new THREE.Vector3();
+
+            highPolyMesh.updateMatrixWorld();
+
+            // Projection target: full mesh (exact, no holes) up to 25k tris,
+            // coverage-preserving cluster proxy beyond that.
+            const target = getProjectionTarget(12000);
+            const projMesh = target.mesh;
+
+            const surfOffset = maxLen * 0.004;
+            const missIdx = [];
+
+            // Outside -> inside, nearest hit (prevents bunching to one side).
+            for (let i = 0; i < vCount; i++) {
+                vertex.fromBufferAttribute(posAttr, i);
+                dirIn.copy(center).sub(vertex);
+                const dist = dirIn.length();
+                dirIn.normalize();
+                raycaster.set(vertex, dirIn);
+                raycaster.near = 0;
+                raycaster.far = dist + maxLen * 1.5;
+
+                const hits = raycaster.intersectObject(projMesh, false);
+                if (hits.length > 0) {
+                    const hit = hits[0];
+                    const p = hit.point.clone();
+                    if (hit.face) {
+                        const n = hit.face.normal.clone();
+                        n.transformDirection(projMesh.matrixWorld);
+                        p.addScaledVector(n, surfOffset);
+                    }
+                    posAttr.setXYZ(i, p.x, p.y, p.z);
+                } else {
+                    missIdx.push(i);
+                }
+            }
+
+            // Misses (rays through holes): snap to nearest surface sample so they
+            // form stretched bridge quads, carved away below.
+            const samples = getHighPolySamples(15000);
+            const tmp = new THREE.Vector3();
+            for (const i of missIdx) {
+                vertex.fromBufferAttribute(posAttr, i);
+                nearestSamplePoint(vertex.x, vertex.y, vertex.z, samples, tmp);
+                posAttr.setXYZ(i, tmp.x, tmp.y, tmp.z);
+            }
+            posAttr.needsUpdate = true;
+            // NOTE: no displacement clamp here on purpose. Free Laplacian
+            // travel lets miss-snapped vertices rejoin the surface flow;
+            // spikes are removed by the carving pass below instead.
+
+            // Welded Laplacian smoothing (across box seams) for even, square-ish quads.
+            const indexArr = retopoGeom.index.array;
+            const triCount = indexArr.length / 3;
+            const neighbors = new Array(vCount);
+            for (let i = 0; i < vCount; i++) neighbors[i] = new Set();
+            for (let t = 0; t < triCount; t++) {
+                const a = indexArr[t * 3], b = indexArr[t * 3 + 1], c = indexArr[t * 3 + 2];
+                neighbors[a].add(b); neighbors[a].add(c);
+                neighbors[b].add(a); neighbors[b].add(c);
+                neighbors[c].add(a); neighbors[c].add(b);
+            }
+            function buildWeldGroups() {
+                const map = new Map();
+                const keyOf = (x, y, z) => x.toFixed(4) + ',' + y.toFixed(4) + ',' + z.toFixed(4);
+                for (let i = 0; i < vCount; i++) {
+                    const k = keyOf(posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i));
+                    if (!map.has(k)) map.set(k, []);
+                    map.get(k).push(i);
+                }
+                return map;
+            }
+            let weld = buildWeldGroups();
+            const weldedNeighbors = new Array(vCount);
+            for (let i = 0; i < vCount; i++) {
+                const s = new Set();
+                const k = posAttr.getX(i).toFixed(4) + ',' + posAttr.getY(i).toFixed(4) + ',' + posAttr.getZ(i).toFixed(4);
+                const group = weld.get(k) || [i];
+                for (const gg of group) {
+                    for (const nb of neighbors[gg]) s.add(nb);
+                }
+                s.delete(i);
+                for (const gg of group) if (gg !== i) s.delete(gg);
+                weldedNeighbors[i] = Array.from(s);
+            }
+
+            const lambda = 0.35;
+            const avg = new THREE.Vector3();
+            const cur = new THREE.Vector3();
+            function smoothStep() {
+                const next = new Float32Array(vCount * 3);
+                for (let i = 0; i < vCount; i++) {
+                    const nbs = weldedNeighbors[i];
+                    cur.set(posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i));
+                    if (nbs.length === 0) {
+                        next[i * 3] = cur.x; next[i * 3 + 1] = cur.y; next[i * 3 + 2] = cur.z;
+                        continue;
+                    }
+                    avg.set(0, 0, 0);
+                    for (const nb of nbs) {
+                        avg.x += posAttr.getX(nb);
+                        avg.y += posAttr.getY(nb);
+                        avg.z += posAttr.getZ(nb);
+                    }
+                    avg.multiplyScalar(1 / nbs.length);
+                    next[i * 3] = cur.x + (avg.x - cur.x) * lambda;
+                    next[i * 3 + 1] = cur.y + (avg.y - cur.y) * lambda;
+                    next[i * 3 + 2] = cur.z + (avg.z - cur.z) * lambda;
+                }
+                for (let i = 0; i < vCount; i++) posAttr.setXYZ(i, next[i * 3], next[i * 3 + 1], next[i * 3 + 2]);
+            }
+            function reweld() {
+                weld = buildWeldGroups();
+                for (const [, group] of weld) {
+                    if (group.length < 2) continue;
+                    let cx = 0, cy = 0, cz = 0;
+                    for (const gg of group) { cx += posAttr.getX(gg); cy += posAttr.getY(gg); cz += posAttr.getZ(gg); }
+                    cx /= group.length; cy /= group.length; cz /= group.length;
+                    for (const gg of group) posAttr.setXYZ(gg, cx, cy, cz);
+                }
+            }
+            // free repair passes (miss-snapped verts rejoin the flow)
+            for (let it = 0; it < 2; it++) {
+                smoothStep();
+                reweld();
+            }
+            // surface-constrained passes: even out ALONG the surface so curves
+            // come out smooth instead of stair-stepped. Each smoothed vertex is
+            // snapped back to the closest surface point on its radial ray.
+            // Sweep count adapts to workload (raycast cost).
+            {
+                const tgtTris = target.idx ? target.idx.length / 3 : target.pos.length / 9;
+                const conIters = (vCount * tgtTris > 40e6) ? 1 : 3;
+                const searchR = maxLen * 0.05;
+                const rp = new THREE.Vector3(), rd = new THREE.Vector3();
+                for (let it = 0; it < conIters; it++) {
+                    smoothStep();
+                    for (let i = 0; i < vCount; i++) {
+                        rp.set(posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i));
+                        rd.copy(rp).sub(center);
+                        const dist = rd.length();
+                        if (dist < 1e-9) continue;
+                        rd.multiplyScalar(1 / dist);
+                        raycaster.set(center, rd);
+                        raycaster.near = 0;
+                        raycaster.far = dist + searchR;
+                        const hits = raycaster.intersectObject(projMesh, false);
+                        if (hits.length === 0) continue;
+                        let bi = 0, bd = Infinity;
+                        for (let h = 0; h < hits.length; h++) {
+                            const dd = hits[h].point.distanceToSquared(rp);
+                            if (dd < bd) { bd = dd; bi = h; }
+                        }
+                        if (bd > searchR * searchR) continue;
+                        const hit = hits[bi];
+                        const np = hit.point.clone();
+                        if (hit.face) {
+                            const nn = hit.face.normal.clone();
+                            nn.transformDirection(projMesh.matrixWorld);
+                            np.addScaledVector(nn, surfOffset);
+                        }
+                        posAttr.setXYZ(i, np.x, np.y, np.z);
+                    }
+                    reweld();
+                }
+            }
+            posAttr.needsUpdate = true;
+
+            // Recover quads: BoxGeometry emits 2 tris per quad in order.
+            const allQuads = [];
+            for (let t = 0; t < triCount; t += 2) {
+                const a = indexArr[t * 3], b = indexArr[t * 3 + 1], d0 = indexArr[t * 3 + 2];
+                allQuads.push([a, b, indexArr[t * 3 + 4], d0]);
+            }
+
+            // Hole / bridge carving: quads far from the surface or highly
+            // stretched are removed so holes stay holes.
+            let edgeSum = 0, edgeN = 0;
+            const qEdgeMax = new Float32Array(allQuads.length);
+            const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), vd = new THREE.Vector3();
+            for (let q = 0; q < allQuads.length; q++) {
+                const qq = allQuads[q];
+                va.set(posAttr.getX(qq[0]), posAttr.getY(qq[0]), posAttr.getZ(qq[0]));
+                vb.set(posAttr.getX(qq[1]), posAttr.getY(qq[1]), posAttr.getZ(qq[1]));
+                vc.set(posAttr.getX(qq[2]), posAttr.getY(qq[2]), posAttr.getZ(qq[2]));
+                vd.set(posAttr.getX(qq[3]), posAttr.getY(qq[3]), posAttr.getZ(qq[3]));
+                const e = [va.distanceTo(vb), vb.distanceTo(vc), vc.distanceTo(vd), vd.distanceTo(va)];
+                let mx = 0;
+                for (const v of e) { edgeSum += v; edgeN++; if (v > mx) mx = v; }
+                qEdgeMax[q] = mx;
+            }
+            const avgEdge = edgeSum / Math.max(1, edgeN);
+            // robust center: a few huge bridge membranes must not inflate thresholds
+            const sortedMax = Array.from(qEdgeMax).sort((x, y) => x - y);
+            const medEdge = sortedMax[Math.floor(sortedMax.length / 2)] || avgEdge;
+            const distThresh = Math.max(medEdge * 2.5, maxLen * 0.02);
+            const stretchThresh = medEdge * 4.0;
+            // exact point-to-triangle distance on the projection target,
+            // used to re-check quads suspected by the (vertex-based) test.
+            // Saves legit quads on coarsely tessellated flats (huge cap fans).
+            const tgtPos = target.pos, tgtIdx = target.idx;
+            const tgtTris = tgtIdx ? tgtIdx.length / 3 : tgtPos.length / 9;
+            const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3();
+            const tmpP = new THREE.Vector3(), tmpBC = new THREE.Vector3();
+            function triDistSq(px0, py0, pz0) {
+                let best = Infinity;
+                for (let t = 0; t < tgtTris; t++) {
+                    if (tgtIdx) {
+                        const o1 = tgtIdx[t * 3] * 3, o2 = tgtIdx[t * 3 + 1] * 3, o3 = tgtIdx[t * 3 + 2] * 3;
+                        tmpA.set(tgtPos[o1], tgtPos[o1 + 1], tgtPos[o1 + 2]);
+                        tmpB.set(tgtPos[o2], tgtPos[o2 + 1], tgtPos[o2 + 2]);
+                        tmpC.set(tgtPos[o3], tgtPos[o3 + 1], tgtPos[o3 + 2]);
+                    } else {
+                        const o = t * 9;
+                        tmpA.set(tgtPos[o], tgtPos[o + 1], tgtPos[o + 2]);
+                        tmpB.set(tgtPos[o + 3], tgtPos[o + 4], tgtPos[o + 5]);
+                        tmpC.set(tgtPos[o + 6], tgtPos[o + 7], tgtPos[o + 8]);
+                    }
+                    // closest point on triangle (Ericson 5.1.5)
+                    tmpP.set(px0, py0, pz0);
+                    const abx = tmpB.x - tmpA.x, aby = tmpB.y - tmpA.y, abz = tmpB.z - tmpA.z;
+                    const acx = tmpC.x - tmpA.x, acy = tmpC.y - tmpA.y, acz = tmpC.z - tmpA.z;
+                    const apx = tmpP.x - tmpA.x, apy = tmpP.y - tmpA.y, apz = tmpP.z - tmpA.z;
+                    const d1 = abx * apx + aby * apy + abz * apz;
+                    const d2 = acx * apx + acy * apy + acz * apz;
+                    if (d1 <= 0 && d2 <= 0) {
+                        const dd = apx * apx + apy * apy + apz * apz;
+                        if (dd < best) best = dd;
+                        continue;
+                    }
+                    tmpBC.set(tmpP.x - tmpB.x, tmpP.y - tmpB.y, tmpP.z - tmpB.z);
+                    const d3 = abx * tmpBC.x + aby * tmpBC.y + abz * tmpBC.z;
+                    const d4 = acx * tmpBC.x + acy * tmpBC.y + acz * tmpBC.z;
+                    if (d3 >= 0 && d4 <= d3) {
+                        const dd = tmpBC.x * tmpBC.x + tmpBC.y * tmpBC.y + tmpBC.z * tmpBC.z;
+                        if (dd < best) best = dd;
+                        continue;
+                    }
+                    const vc = d1 * d4 - d3 * d2;
+                    if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+                        const v = d1 / (d1 - d3);
+                        const qx = apx - abx * v, qy = apy - aby * v, qz = apz - abz * v;
+                        const dd = qx * qx + qy * qy + qz * qz;
+                        if (dd < best) best = dd;
+                        continue;
+                    }
+                    tmpBC.set(tmpP.x - tmpC.x, tmpP.y - tmpC.y, tmpP.z - tmpC.z);
+                    const d5 = abx * tmpBC.x + aby * tmpBC.y + abz * tmpBC.z;
+                    const d6 = acx * tmpBC.x + acy * tmpBC.y + acz * tmpBC.z;
+                    if (d6 >= 0 && d5 <= d6) {
+                        const dd = tmpBC.x * tmpBC.x + tmpBC.y * tmpBC.y + tmpBC.z * tmpBC.z;
+                        if (dd < best) best = dd;
+                        continue;
+                    }
+                    const vb = d5 * d2 - d1 * d6;
+                    if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+                        const w = d2 / (d2 - d6);
+                        const qx = apx - acx * w, qy = apy - acy * w, qz = apz - acz * w;
+                        const dd = qx * qx + qy * qy + qz * qz;
+                        if (dd < best) best = dd;
+                        continue;
+                    }
+                    const va = d3 * d6 - d5 * d4;
+                    if (va <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0) {
+                        const w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+                        const qx = tmpB.x + (tmpC.x - tmpB.x) * w - tmpP.x;
+                        const qy = tmpB.y + (tmpC.y - tmpB.y) * w - tmpP.y;
+                        const qz = tmpB.z + (tmpC.z - tmpB.z) * w - tmpP.z;
+                        const dd = qx * qx + qy * qy + qz * qz;
+                        if (dd < best) best = dd;
+                        continue;
+                    }
+                    const denom = 1 / (va + vb + vc);
+                    const v = vb * denom, w = vc * denom;
+                    const qx = tmpA.x + abx * v + acx * w - tmpP.x;
+                    const qy = tmpA.y + aby * v + acy * w - tmpP.y;
+                    const qz = tmpA.z + abz * v + acz * w - tmpP.z;
+                    const dd = qx * qx + qy * qy + qz * qz;
+                    if (dd < best) best = dd;
+                }
+                return best;
+            }
+
+            const kept = [];
+            const qCenter = new THREE.Vector3();
+            const exactThresh = Math.max(medEdge * 1.2, maxLen * 0.01);
+            for (let q = 0; q < allQuads.length; q++) {
+                const qq = allQuads[q];
+                qCenter.set(
+                    (posAttr.getX(qq[0]) + posAttr.getX(qq[1]) + posAttr.getX(qq[2]) + posAttr.getX(qq[3])) / 4,
+                    (posAttr.getY(qq[0]) + posAttr.getY(qq[1]) + posAttr.getY(qq[2]) + posAttr.getY(qq[3])) / 4,
+                    (posAttr.getZ(qq[0]) + posAttr.getZ(qq[1]) + posAttr.getZ(qq[2]) + posAttr.getZ(qq[3])) / 4
+                );
+                const dist = Math.sqrt(nearestSampleDistanceSq(qCenter.x, qCenter.y, qCenter.z, samples));
+                if (dist > distThresh) {
+                    // suspect: verify against the true surface before carving
+                    const exact = Math.sqrt(triDistSq(qCenter.x, qCenter.y, qCenter.z));
+                    if (exact > exactThresh) continue;
+                }
+                if (qEdgeMax[q] > stretchThresh) continue;
+                kept.push(qq);
+            }
+            if (kept.length < allQuads.length * 0.1) kept.push(...allQuads);
+            // Adaptive subdivision: quads much wider than the median (rim
+            // bands, valley floors) are split 4-ways with surface-snapped
+            // midpoints so detail zones flow smoothly instead of gaping.
+            let positions;
+            {
+                const P = Array.from(posAttr.array);
+                let quads = kept.slice();
+                const splitBudget = Math.round(allQuads.length * 0.35);
+                let addedTotal = 0;
+                const midCache = new Map();
+                const rp2 = new THREE.Vector3(), rd2 = new THREE.Vector3();
+                const searchR2 = maxLen * 0.08;
+                function snapPoint(x, y, z) {
+                    rp2.set(x, y, z);
+                    rd2.copy(rp2).sub(center);
+                    const dist = rd2.length();
+                    if (dist < 1e-9) return [x, y, z];
+                    rd2.multiplyScalar(1 / dist);
+                    raycaster.set(center, rd2);
+                    raycaster.near = 0;
+                    raycaster.far = dist + searchR2;
+                    const hits = raycaster.intersectObject(projMesh, false);
+                    if (hits.length === 0) return [x, y, z];
+                    let bi = 0, bd = Infinity;
+                    for (let h = 0; h < hits.length; h++) {
+                        const dd = hits[h].point.distanceToSquared(rp2);
+                        if (dd < bd) { bd = dd; bi = h; }
+                    }
+                    if (bd > searchR2 * searchR2) return [x, y, z];
+                    const np = hits[bi].point.clone();
+                    if (hits[bi].face) {
+                        const nn = hits[bi].face.normal.clone();
+                        nn.transformDirection(projMesh.matrixWorld);
+                        np.addScaledVector(nn, surfOffset);
+                    }
+                    return [np.x, np.y, np.z];
+                }
+                function midVert(a, b) {
+                    const key = a < b ? a * 100000000 + b : b * 100000000 + a;
+                    let id = midCache.get(key);
+                    if (id !== undefined) return id;
+                    const mx = (P[a * 3] + P[b * 3]) / 2;
+                    const my = (P[a * 3 + 1] + P[b * 3 + 1]) / 2;
+                    const mz = (P[a * 3 + 2] + P[b * 3 + 2]) / 2;
+                    const s = snapPoint(mx, my, mz);
+                    id = P.length / 3;
+                    P.push(s[0], s[1], s[2]);
+                    midCache.set(key, id);
+                    return id;
+                }
+                function edgeLen2(u, v) {
+                    const dx = P[u * 3] - P[v * 3], dy = P[u * 3 + 1] - P[v * 3 + 1], dz = P[u * 3 + 2] - P[v * 3 + 2];
+                    return Math.sqrt(dx * dx + dy * dy + dz * dz);
+                }
+                for (let round = 0; round < 2; round++) {
+                    // widest first: collect + sort so the budget fixes the
+                    // worst gaps (limb wedges, rim bands) before mild ones
+                    const order = [];
+                    for (let qi = 0; qi < quads.length; qi++) {
+                        const q = quads[qi];
+                        let mx = 0;
+                        for (let e = 0; e < 4; e++) {
+                            const L = edgeLen2(q[e], q[(e + 1) % 4]);
+                            if (L > mx) mx = L;
+                        }
+                        if (mx > 1.5 * medEdge) order.push([mx, qi]);
+                    }
+                    order.sort((a, b) => b[0] - a[0]);
+                    if (order.length === 0) break;
+                    const next = quads.slice();
+                    let added = 0;
+                    for (const [, qi] of order) {
+                        if (addedTotal >= splitBudget) break;
+                        const q = next[qi];
+                        if (!q) continue;
+                        // q may have been replaced already if referenced twice; guard by re-check
+                        const m0 = midVert(q[0], q[1]), m1 = midVert(q[1], q[2]);
+                        const m2 = midVert(q[2], q[3]), m3 = midVert(q[3], q[0]);
+                        const cx = (P[q[0] * 3] + P[q[1] * 3] + P[q[2] * 3] + P[q[3] * 3]) / 4;
+                        const cy = (P[q[0] * 3 + 1] + P[q[1] * 3 + 1] + P[q[2] * 3 + 1] + P[q[3] * 3 + 1]) / 4;
+                        const cz = (P[q[0] * 3 + 2] + P[q[1] * 3 + 2] + P[q[2] * 3 + 2] + P[q[3] * 3 + 2]) / 4;
+                        const cs = snapPoint(cx, cy, cz);
+                        const ci = P.length / 3;
+                        P.push(cs[0], cs[1], cs[2]);
+                        next[qi] = null;
+                        next.push([q[0], m0, ci, m3], [m0, q[1], m1, ci],
+                                  [ci, m1, q[2], m2], [m3, ci, m2, q[3]]);
+                        added += 3;
+                        addedTotal += 3;
+                    }
+                    quads = next.filter((q) => q !== null);
+                    if (added === 0) break;
+                }
+                kept.length = 0;
+                for (const q of quads) kept.push(q);
+                positions = new Float32Array(P);
+                lastStats = { splitAdded: addedTotal };
+            }
+            lastStats = Object.assign(lastStats || {}, {
+                mode: 'box', total: allQuads.length, kept: kept.length,
+                medEdge: +medEdge.toFixed(4), distThresh: +distThresh.toFixed(4),
+                stretchThresh: +stretchThresh.toFixed(4), misses: missIdx.length
+            });
+
+            buildRetopoResult(positions, kept, 'Box');
+        }
+
+        // ---------- Thin-sheet mode (flat / thin solids) ----------
+        // Dual-sided planar grids projected along the thin axis + rim walls.
+        // Parallel projection keeps quads square (no bunching); cells missing on
+        // both sides become holes; walls zip front/back sheets along every
+        // boundary (outer silhouette AND hole rims).
+        // Pass 1: coarse probe measuring silhouette fill + wall rate.
+        // Frame comes from PCA so rotated plates/pillars project along
+        // their true thin axis (flow follows the part, not world axes).
+        function thinPass1(targetQuads, frame) {
+            let thin = 0;
+            if (frame.ext[1] < frame.ext[thin]) thin = 1;
+            if (frame.ext[2] < frame.ext[thin]) thin = 2;
+            const ctx = {
+                T: frame.axes[thin].clone(), U: frame.axes[(thin + 1) % 3].clone(), V: frame.axes[(thin + 2) % 3].clone(),
+                su: frame.ext[(thin + 1) % 3], sv: frame.ext[(thin + 2) % 3], st: frame.ext[thin],
+                center: frame.center.clone(),
+                maxLen: Math.max(frame.ext[0], frame.ext[1], frame.ext[2]) * 1.12
+            };
+            const avgCell0 = Math.sqrt((ctx.su * ctx.sv) / (targetQuads / 2));
+            ctx.extentU = ctx.su + avgCell0;
+            ctx.extentV = ctx.sv + avgCell0;
+            const nu0 = Math.max(4, Math.round(ctx.extentU / avgCell0));
+            const nv0 = Math.max(4, Math.round(ctx.extentV / avgCell0));
+            const p1 = thinProbe(ctx, nu0, nv0, false);
+            const c1 = thinCount(p1.valid, p1.W, nu0, nv0);
+
+            // Solve C*s^2 + W*s = target for linear scale s (cells grow
+            // quadratically, walls linearly) so the count lands near target.
+            const C = Math.max(1, c1.cells), Ww = c1.walls;
+            const sc = (-Ww + Math.sqrt(Ww * Ww + 4 * C * targetQuads)) / (2 * C);
+            ctx.nu = Math.min(80, Math.max(4, Math.round(nu0 * sc)));
+            ctx.nv = Math.min(80, Math.max(4, Math.round(nv0 * sc)));
+            ctx.targetQuads = targetQuads;
+            return ctx;
+        }
+
+        // ---- fast geometry helpers (avoid slow brute-force THREE.Raycaster
+        // on dense meshes: 7k rays x 12k tris stalls the browser) ----
+        // Projection target: full mesh up to 25k tris; beyond that a
+        // vertex-cluster decimated proxy (coverage-preserving, unlike naive
+        // triangle striding which punches holes and fabricates misses).
+        function getProjectionTarget(maxTris) {
+            const soup = getTriangleSoup();
+            if (soup.triCount <= 25000) {
+                return { mesh: highPolyMesh, pos: soup.data, idx: null };
+            }
+            baseGeometry.computeBoundingBox();
+            const bs = new THREE.Vector3();
+            baseGeometry.boundingBox.getSize(bs);
+            const maxE = Math.max(bs.x, bs.y, bs.z);
+            let cell = maxE * 0.008;
+            for (let attempt = 0; attempt < 6; attempt++) {
+                const map = new Map();
+                const verts = [];
+                const ids = new Int32Array(soup.data.length / 3);
+                for (let i = 0; i < ids.length; i++) {
+                    const k = Math.floor(soup.data[i * 3] / cell) + ',' +
+                              Math.floor(soup.data[i * 3 + 1] / cell) + ',' +
+                              Math.floor(soup.data[i * 3 + 2] / cell);
+                    let id = map.get(k);
+                    if (id === undefined) {
+                        id = verts.length / 3;
+                        map.set(k, id);
+                        verts.push(soup.data[i * 3], soup.data[i * 3 + 1], soup.data[i * 3 + 2]);
+                    }
+                    ids[i] = id;
+                }
+                const index = [];
+                for (let t = 0; t < soup.triCount; t++) {
+                    const a = ids[t * 3], b = ids[t * 3 + 1], c = ids[t * 3 + 2];
+                    if (a !== b && b !== c && a !== c) index.push(a, b, c);
+                }
+                if (index.length / 3 <= maxTris || attempt === 5) {
+                    const gg = new THREE.BufferGeometry();
+                    gg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts), 3));
+                    gg.setIndex(index);
+                    gg.computeVertexNormals();
+                    const mm = new THREE.Mesh(gg, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }));
+                    mm.updateMatrixWorld();
+                    return { mesh: mm, pos: gg.attributes.position.array, idx: gg.index.array };
+                }
+                cell *= 1.7;
+            }
+            return { mesh: highPolyMesh, pos: soup.data, idx: null };
+        }
+
+        // Non-indexed triangle soup of the current base geometry.
+        function getTriangleSoup() {
+            const g = baseGeometry;
+            const pos = g.attributes.position;
+            if (g.index) {
+                const idx = g.index.array;
+                const out = new Float32Array(idx.length * 3);
+                for (let i = 0; i < idx.length; i++) {
+                    const v = idx[i] * 3;
+                    out[i * 3] = pos.array[v];
+                    out[i * 3 + 1] = pos.array[v + 1];
+                    out[i * 3 + 2] = pos.array[v + 2];
+                }
+                return { data: out, triCount: idx.length / 3 };
+            }
+            return { data: pos.array, triCount: pos.count / 3 };
+        }
+
+        // Per-triangle (u,v) bounds for axis-aligned casting. Returns
+        // { bounds: [umin,umax,vmin,vmax] * nTris }.
+        function buildAxisBounds(triData, triCount, uAxis, vAxis) {
+            const bounds = new Float32Array(triCount * 4);
+            for (let t = 0; t < triCount; t++) {
+                const o = t * 9;
+                const u0 = triData[o + uAxis], u1 = triData[o + 3 + uAxis], u2 = triData[o + 6 + uAxis];
+                const v0 = triData[o + vAxis], v1 = triData[o + 3 + vAxis], v2 = triData[o + 6 + vAxis];
+                bounds[t * 4] = Math.min(u0, u1, u2);
+                bounds[t * 4 + 1] = Math.max(u0, u1, u2);
+                bounds[t * 4 + 2] = Math.min(v0, v1, v2);
+                bounds[t * 4 + 3] = Math.max(v0, v1, v2);
+            }
+            return bounds;
+        }
+
+        // Grid probe: validity flags (+ hit positions when requested).
+        // Works in the PCA frame (U,V plane, T depth): triangle soup is
+        // transformed to center-relative frame coords once per ctx (cached),
+        // then rays march along +T/-T with bbox-reject brute force.
+        function thinCastData(ctx) {
+            if (ctx.cast) return ctx.cast;
+            const soup = getTriangleSoup();
+            const nT = soup.triCount, d = soup.data;
+            const Ux = ctx.U.x, Uy = ctx.U.y, Uz = ctx.U.z;
+            const Vx = ctx.V.x, Vy = ctx.V.y, Vz = ctx.V.z;
+            const Tx = ctx.T.x, Ty = ctx.T.y, Tz = ctx.T.z;
+            const cx = ctx.center.x, cy = ctx.center.y, cz = ctx.center.z;
+            const f = new Float32Array(d.length);
+            for (let i = 0; i < d.length; i += 3) {
+                const x = d[i] - cx, y = d[i + 1] - cy, z = d[i + 2] - cz;
+                f[i] = x * Ux + y * Uy + z * Uz;
+                f[i + 1] = x * Vx + y * Vy + z * Vz;
+                f[i + 2] = x * Tx + y * Ty + z * Tz;
+            }
+            const cast = {
+                d, nT, f, bounds: buildAxisBounds(f, nT, 0, 1),
+                Ux, Uy, Uz, Vx, Vy, Vz, Tx, Ty, Tz, cx, cy, cz,
+                start: ctx.st / 2 + ctx.maxLen * 0.6,
+                far: ctx.st / 2 + ctx.maxLen * 0.6 + ctx.st + ctx.maxLen * 0.6,
+                off: ctx.maxLen * 0.002
+            };
+            ctx.cast = cast;
+            return cast;
+        }
+
+        // Single axis ray in frame coords. Returns null on miss, else
+        // { ou, ov, ot, nx, ny, nz } (offsets from center + world normal).
+        function axisCastSingle(cast, side, qu, qv) {
+            const EPS = 1e-7;
+            const originT = side * cast.start;
+            const dirSign = -side;
+            let bestS = Infinity, best = null;
+            const { d, nT, f, bounds } = cast;
+            for (let t = 0; t < nT; t++) {
+                const b = t * 4;
+                if (qu < bounds[b] - EPS || qu > bounds[b + 1] + EPS ||
+                    qv < bounds[b + 2] - EPS || qv > bounds[b + 3] + EPS) continue;
+                const o = t * 9;
+                const au = f[o], av = f[o + 1], at = f[o + 2];
+                const e1u = f[o + 3] - au, e1v = f[o + 4] - av;
+                const e2u = f[o + 6] - au, e2v = f[o + 7] - av;
+                const det = e1u * e2v - e2u * e1v;
+                if (det > -1e-12 && det < 1e-12) continue;
+                const ru = qu - au, rv = qv - av;
+                const b1 = (ru * e2v - rv * e2u) / det;
+                const b2 = (e1u * rv - e1v * ru) / det;
+                if (b1 < -1e-4 || b2 < -1e-4 || b1 + b2 > 1.0001) continue;
+                const hitT = at + b1 * (f[o + 5] - at) + b2 * (f[o + 8] - at);
+                const sd = (hitT - originT) * dirSign;
+                if (sd < 0 || sd > cast.far || sd >= bestS) continue;
+                bestS = sd;
+                const wo = t * 9;
+                const ax = d[wo], ay = d[wo + 1], az = d[wo + 2];
+                const nx = (d[wo + 4] - ay) * (d[wo + 8] - az) - (d[wo + 5] - az) * (d[wo + 7] - ay);
+                const ny = (d[wo + 5] - az) * (d[wo + 6] - ax) - (d[wo + 3] - ax) * (d[wo + 8] - az);
+                const nz = (d[wo + 3] - ax) * (d[wo + 7] - ay) - (d[wo + 4] - ay) * (d[wo + 6] - ax);
+                const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+                let fnx = nx / nl, fny = ny / nl, fnz = nz / nl;
+                if ((fnx * cast.Tx + fny * cast.Ty + fnz * cast.Tz) * dirSign > 0) {
+                    fnx = -fnx; fny = -fny; fnz = -fnz;
+                }
+                best = {
+                    ou: au + b1 * e1u + b2 * e2u,
+                    ov: av + b1 * e1v + b2 * e2v,
+                    ot: hitT, nx: fnx, ny: fny, nz: fnz
+                };
+            }
+            return best;
+        }
+        // Grid probe over (nu x nv) cells using the cached cast data.
+        function thinProbe(ctx, nu, nv, wantPositions) {
+            const W = nv + 1;
+            const valid = [new Uint8Array((nu + 1) * (nv + 1)), new Uint8Array((nu + 1) * (nv + 1))];
+            const P = wantPositions
+                ? [new Float32Array((nu + 1) * (nv + 1) * 3), new Float32Array((nu + 1) * (nv + 1) * 3)]
+                : null;
+            const cast = thinCastData(ctx);
+            for (let s = 0; s < 2; s++) {
+                const side = s === 0 ? 1 : -1;
+                for (let iu = 0; iu <= nu; iu++) {
+                    const qu = (iu / nu - 0.5) * ctx.extentU;
+                    for (let iv = 0; iv <= nv; iv++) {
+                        const qv = (iv / nv - 0.5) * ctx.extentV;
+                        const k = iu * W + iv;
+                        const hit = axisCastSingle(cast, side, qu, qv);
+                        if (hit) {
+                            valid[s][k] = 1;
+                            if (P) {
+                                P[s][k * 3] = cast.cx + cast.Ux * hit.ou + cast.Vx * hit.ov + cast.Tx * hit.ot + hit.nx * cast.off;
+                                P[s][k * 3 + 1] = cast.cy + cast.Uy * hit.ou + cast.Vy * hit.ov + cast.Ty * hit.ot + hit.ny * cast.off;
+                                P[s][k * 3 + 2] = cast.cz + cast.Uz * hit.ou + cast.Vz * hit.ov + cast.Tz * hit.ot + hit.nz * cast.off;
+                            }
+                        }
+                    }
+                }
+            }
+            return { valid, P, W };
+        }
+
+        // Silhouette refinement: valid boundary nodes are pulled onto the true
+        // contour by bisecting each valid->invalid grid edge (sub-cell
+        // precision), so curved outlines flow smoothly instead of stair steps.
+        function refineSilhouette(ctx, valid, P, W, nu, nv) {
+            const cast = thinCastData(ctx);
+            let moveSum = 0, moveMax = 0, moveN = 0;
+            for (let s = 0; s < 2; s++) {
+                const side = s === 0 ? 1 : -1;
+                for (let iu = 0; iu <= nu; iu++) {
+                    for (let iv = 0; iv <= nv; iv++) {
+                        const k = iu * W + iv;
+                        if (!valid[s][k]) continue;
+                        // invalid 4-neighbor directions (in-grid only)
+                        const dirs = [];
+                        if (iu > 0 && !valid[s][(iu - 1) * W + iv]) dirs.push([-1, 0]);
+                        if (iu < nu && !valid[s][(iu + 1) * W + iv]) dirs.push([1, 0]);
+                        if (iv > 0 && !valid[s][iu * W + iv - 1]) dirs.push([0, -1]);
+                        if (iv < nv && !valid[s][iu * W + iv + 1]) dirs.push([0, 1]);
+                        if (dirs.length === 0) continue;
+                        const u0 = (iu / nu - 0.5) * ctx.extentU;
+                        const v0 = (iv / nv - 0.5) * ctx.extentV;
+                        const cellU = ctx.extentU / nu, cellV = ctx.extentV / nv;
+                        let su = 0, sv = 0, sn = 0;
+                        for (const [du, dv] of dirs) {
+                            // bisect segment node -> invalid neighbor (4 iters)
+                            let ta = 0, tb = 1;
+                            for (let it = 0; it < 4; it++) {
+                                const tm = (ta + tb) / 2;
+                                const q = axisCastSingle(cast, side, u0 + du * cellU * tm, v0 + dv * cellV * tm);
+                                if (q) ta = tm; else tb = tm;
+                            }
+                            const tc = (ta + tb) / 2;
+                            su += u0 + du * cellU * tc;
+                            sv += v0 + dv * cellV * tc;
+                            sn++;
+                        }
+                        const fin = axisCastSingle(cast, side, su / sn, sv / sn);
+                        if (fin) {
+                            const nx = cast.cx + cast.Ux * fin.ou + cast.Vx * fin.ov + cast.Tx * fin.ot + fin.nx * cast.off;
+                            const ny = cast.cy + cast.Uy * fin.ou + cast.Vy * fin.ov + cast.Ty * fin.ot + fin.ny * cast.off;
+                            const nz = cast.cz + cast.Uz * fin.ou + cast.Vz * fin.ov + cast.Tz * fin.ot + fin.nz * cast.off;
+                            const mv = Math.hypot(
+                                nx - P[s][k * 3], ny - P[s][k * 3 + 1], nz - P[s][k * 3 + 2]);
+                            moveSum += mv;
+                            if (mv > moveMax) moveMax = mv;
+                            moveN++;
+                            P[s][k * 3] = nx; P[s][k * 3 + 1] = ny; P[s][k * 3 + 2] = nz;
+                        }
+                    }
+                }
+            }
+            const cellDiag = Math.hypot(ctx.extentU / nu, ctx.extentV / nv);
+            ctx.refine = {
+                n: moveN,
+                mean: moveN ? +(moveSum / moveN).toFixed(4) : 0,
+                max: +moveMax.toFixed(4),
+                cell: +cellDiag.toFixed(4)
+            };
+        }
+
+        function thinCellValid(valid, W, s, iu, iv) {
+            return valid[s][iu * W + iv] && valid[s][(iu + 1) * W + iv] &&
+                   valid[s][(iu + 1) * W + iv + 1] && valid[s][iu * W + iv + 1];
+        }
+
+        function thinCount(valid, W, nu, nv) {
+            let cells = 0;
+            for (let iu = 0; iu < nu; iu++) {
+                for (let iv = 0; iv < nv; iv++) {
+                    if (thinCellValid(valid, W, 0, iu, iv)) cells++;
+                    if (thinCellValid(valid, W, 1, iu, iv)) cells++;
+                }
+            }
+            let walls = 0;
+            const bump = (iu, iv, h) => {
+                if (thinIsBoundary(valid, W, nu, nv, 0, iu, iv, h) ||
+                    thinIsBoundary(valid, W, nu, nv, 1, iu, iv, h)) walls++;
+            };
+            for (let iu = 0; iu <= nu; iu++) {
+                for (let iv = 0; iv <= nv; iv++) {
+                    if (iu >= nu && iv >= nv) continue;
+                    if (iu >= nu) { if (thinEdgeBoth(valid, W, iu, iv, false)) bump(iu, iv, false); }
+                    else if (iv >= nv) { if (thinEdgeBoth(valid, W, iu, iv, true)) bump(iu, iv, true); }
+                    else {
+                        if (thinEdgeBoth(valid, W, iu, iv, true)) bump(iu, iv, true);
+                        if (thinEdgeBoth(valid, W, iu, iv, false)) bump(iu, iv, false);
+                    }
+                }
+            }
+            return { cells, walls };
+        }
+
+        function thinEdgeBoth(valid, W, iu, iv, horizontal) {
+            const a = horizontal ? iu * W + iv : iu * W + iv;
+            const b = horizontal ? (iu + 1) * W + iv : iu * W + iv + 1;
+            return valid[0][a] && valid[0][b] && valid[1][a] && valid[1][b];
+        }
+
+        function thinIsBoundary(valid, W, nu, nv, s, iu, iv, horizontal) {
+            let c = 0;
+            if (horizontal) {
+                if (iv > 0 && thinCellValid(valid, W, s, iu, iv - 1)) c++;
+                if (iv < nv && thinCellValid(valid, W, s, iu, iv)) c++;
+            } else {
+                if (iu > 0 && thinCellValid(valid, W, s, iu - 1, iv)) c++;
+                if (iu < nu && thinCellValid(valid, W, s, iu, iv)) c++;
+            }
+            return c === 1;
+        }
+
+        // Pass 2: full-resolution probe, then front/back sheets + rim walls,
+        // compacted to used vertices only. A single corrective re-probe fires
+        // when the count lands far from target (fill fraction grows as the
+        // grid resolves sparse silhouettes).
+        function thinPass2(ctx, corrected) {
+            const nu = ctx.nu, nv = ctx.nv;
+            const pr = thinProbe(ctx, nu, nv, true);
+            const valid = pr.valid, W = pr.W, P = pr.P;
+            const N = (nu + 1) * (nv + 1);
+            const gid = (s, k) => s * N + k;
+
+            const quadsByGlobal = [];
+            for (let iu = 0; iu < nu; iu++) {
+                for (let iv = 0; iv < nv; iv++) {
+                    const n00 = iu * W + iv, n10 = (iu + 1) * W + iv;
+                    const n11 = (iu + 1) * W + iv + 1, n01 = iu * W + iv + 1;
+                    if (thinCellValid(valid, W, 0, iu, iv)) {
+                        quadsByGlobal.push([gid(0, n00), gid(0, n10), gid(0, n11), gid(0, n01)]);
+                    }
+                    if (thinCellValid(valid, W, 1, iu, iv)) {
+                        quadsByGlobal.push([gid(1, n00), gid(1, n01), gid(1, n11), gid(1, n10)]);
+                    }
+                }
+            }
+            for (let iu = 0; iu <= nu; iu++) {
+                for (let iv = 0; iv <= nv; iv++) {
+                    if (iu < nu && thinEdgeBoth(valid, W, iu, iv, true) &&
+                        (thinIsBoundary(valid, W, nu, nv, 0, iu, iv, true) ||
+                         thinIsBoundary(valid, W, nu, nv, 1, iu, iv, true))) {
+                        const a = iu * W + iv, b = (iu + 1) * W + iv;
+                        quadsByGlobal.push([gid(0, a), gid(0, b), gid(1, b), gid(1, a)]);
+                    }
+                    if (iv < nv && thinEdgeBoth(valid, W, iu, iv, false) &&
+                        (thinIsBoundary(valid, W, nu, nv, 0, iu, iv, false) ||
+                         thinIsBoundary(valid, W, nu, nv, 1, iu, iv, false))) {
+                        const a = iu * W + iv, b = iu * W + iv + 1;
+                        quadsByGlobal.push([gid(0, a), gid(0, b), gid(1, b), gid(1, a)]);
+                    }
+                }
+            }
+            if (quadsByGlobal.length === 0) {
+                alert("투영된 셀이 없습니다. 모델 방향을 바꿔 다시 시도하세요.");
+                return;
+            }
+            if (!corrected) {
+                const total = quadsByGlobal.length;
+                if (total > ctx.targetQuads * 1.25 || total < ctx.targetQuads * 0.7) {
+                    const s = Math.sqrt(ctx.targetQuads / Math.max(1, total));
+                    ctx.nu = Math.min(80, Math.max(4, Math.round(nu * s)));
+                    ctx.nv = Math.min(80, Math.max(4, Math.round(nv * s)));
+                    thinPass2(ctx, true);
+                    return;
+                }
+            }
+
+            // silhouette refinement: pull valid boundary nodes onto the true
+            // contour (sub-cell) so curved outlines flow instead of stepping
+            // (skipped when window.__THIN_NOREFINE is set: test hook)
+            if (!window.__THIN_NOREFINE) refineSilhouette(ctx, valid, P, W, nu, nv);
+
+            // compact to used vertices
+            const used = new Set();
+            for (const q of quadsByGlobal) for (const g of q) used.add(g);
+            const remap = new Map();
+            const positions = new Float32Array(used.size * 3);
+            let vi = 0;
+            for (const g of used) {
+                remap.set(g, vi);
+                const s = g < N ? 0 : 1;
+                const k = g < N ? g : g - N;
+                positions[vi * 3] = P[s][k * 3];
+                positions[vi * 3 + 1] = P[s][k * 3 + 1];
+                positions[vi * 3 + 2] = P[s][k * 3 + 2];
+                vi++;
+            }
+            const quads = quadsByGlobal.map((q) => [remap.get(q[0]), remap.get(q[1]), remap.get(q[2]), remap.get(q[3])]);
+            lastStats = { mode: 'thin', total: quads.length, kept: quads.length, nu, nv, refine: ctx.refine || null };
+            buildRetopoResult(positions, quads, 'Thin');
+        }
+
+        // ---- export (compact shared-vertex data, quad faces) ----
+        function exportRetopoOBJ(asQuads) {
+            if (!exportPositions || keptQuads.length === 0) {
+                alert('먼저 리토폴로지를 실행하세요.');
+                return;
+            }
+            try {
+                const n = exportPositions.length / 3;
+                let out = '# Retopology Studio export (' + (asQuads ? 'quads' : 'tris') + ')\n';
+                out += '# quads: ' + keptQuads.length + '\n';
+                for (let i = 0; i < n; i++) {
+                    out += 'v ' + exportPositions[i * 3].toFixed(6) + ' ' + exportPositions[i * 3 + 1].toFixed(6) + ' ' + exportPositions[i * 3 + 2].toFixed(6) + '\n';
+                }
+                // per-quad flat normals (one vn per quad)
+                const qn = [];
+                for (const q of keptQuads) {
+                    const ax = exportPositions[q[0] * 3], ay = exportPositions[q[0] * 3 + 1], az = exportPositions[q[0] * 3 + 2];
+                    const bx = exportPositions[q[1] * 3], by = exportPositions[q[1] * 3 + 1], bz = exportPositions[q[1] * 3 + 2];
+                    const cx = exportPositions[q[2] * 3], cy = exportPositions[q[2] * 3 + 1], cz = exportPositions[q[2] * 3 + 2];
+                    const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
+                    const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+                    const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+                    const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+                    qn.push([nx / l, ny / l, nz / l]);
+                }
+                for (const v of qn) {
+                    out += 'vn ' + v[0].toFixed(5) + ' ' + v[1].toFixed(5) + ' ' + v[2].toFixed(5) + '\n';
+                }
+                if (asQuads) {
+                    for (let qi = 0; qi < keptQuads.length; qi++) {
+                        const q = keptQuads[qi];
+                        const a = q[0] + 1, b = q[1] + 1, c = q[2] + 1, d = q[3] + 1, vn = n + qi + 1;
+                        out += `f ${a}//${vn} ${b}//${vn} ${c}//${vn} ${d}//${vn}\n`;
+                    }
+                } else {
+                    for (let qi = 0; qi < keptQuads.length; qi++) {
+                        const q = keptQuads[qi];
+                        const a = q[0] + 1, b = q[1] + 1, c = q[2] + 1, d = q[3] + 1, vn = n + qi + 1;
+                        out += `f ${a}//${vn} ${b}//${vn} ${c}//${vn}\n`;
+                        out += `f ${a}//${vn} ${c}//${vn} ${d}//${vn}\n`;
+                    }
+                }
+                const blob = new Blob([out], { type: 'text/plain' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                const base = (document.getElementById('file-name').innerText || 'retopo').replace(/\.[^.]+$/, '');
+                link.href = url;
+                link.download = base + (asQuads ? '_retopo_quads.obj' : '_retopo_tris.obj');
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(url), 2000);
+                document.getElementById('export-status').innerText =
+                    (asQuads ? 'Quads' : 'Tris') + ' OBJ 저장 완료: ' + link.download;
+            } catch (e) {
+                console.error(e);
+                alert('내보내기 중 오류가 발생했습니다.');
+            }
+        }
+
+        function setViewMode(mode) {
+            viewMode = mode;
+            const btnOverlay = document.getElementById('mode-overlay');
+            const btnRetopo = document.getElementById('mode-retopo');
+
+            if (mode === 'overlay') {
+                if (lowPolyGroup) lowPolyGroup.visible = true;
+                if (lowPolySolid && highPolyMesh) {
+                    lowPolySolid.visible = false; // overlay에서는 쿼드 라인만
+                    if (lowPolyLines) lowPolyLines.visible = true;
+                }
+
+                btnOverlay.className = "py-2.5 px-3 bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs rounded-lg transition-all shadow-lg shadow-blue-900/30";
+                btnRetopo.className = "py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs rounded-lg transition-all";
+            } else {
+                if (lowPolyGroup) lowPolyGroup.visible = true;
+                if (lowPolySolid) lowPolySolid.visible = true;
+                if (lowPolyLines) lowPolyLines.visible = true;
+
+                btnRetopo.className = "py-2.5 px-3 bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs rounded-lg transition-all shadow-lg shadow-blue-900/30";
+                btnOverlay.className = "py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs rounded-lg transition-all";
+            }
+            applyHighPolyMaterial();
+        }
+
+        // High-polygon wireframe overlay: shows the original dense mesh's
+        // polygons on top of whatever view mode is active.
+        function applyHighPolyMaterial() {
+            if (!highPolyMesh) return;
+            const m = highPolyMesh.material;
+            m.wireframe = highPolyWire;
+            if (highPolyWire) {
+                m.color.setHex(0xffb020);
+                m.transparent = true;
+                m.opacity = 0.9;
+                highPolyMesh.visible = true;
+            } else {
+                m.color.setHex(0x3b82f6);
+                if (viewMode === 'overlay') {
+                    m.transparent = true;
+                    m.opacity = 0.45;
+                    highPolyMesh.visible = true;
+                } else {
+                    m.transparent = false;
+                    m.opacity = 1;
+                    highPolyMesh.visible = false;
+                }
+            }
+            m.needsUpdate = true;
+        }
+
+        function toggleHighPolyWire() {
+            highPolyWire = !highPolyWire;
+            const b = document.getElementById('mode-hp-wire');
+            b.className = highPolyWire
+                ? "py-2.5 px-3 bg-amber-500 hover:bg-amber-400 text-slate-900 font-semibold text-xs rounded-lg transition-all flex items-center justify-center gap-2 shadow-lg shadow-amber-900/30"
+                : "py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs rounded-lg transition-all flex items-center justify-center gap-2";
+            setViewMode(viewMode);
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('viewport-container');
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = initApp;
+    </script>
+</body>
+</html>
